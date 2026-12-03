@@ -41,8 +41,8 @@ function createPaperEngine() {
     const direction = position.side === "BUY" ? 1 : -1;
     const gross = (price - position.entryPrice) * position.quantity * direction;
     const exitFee = price * position.quantity * FEE_RATE;
-    const net = gross - exitFee;
-    state.balance += net;
+    const net = gross - exitFee - position.fees;
+    state.balance += gross - exitFee;
     state.dailyRealised += net;
     position.status = "CLOSED";
     position.exitPrice = price;
