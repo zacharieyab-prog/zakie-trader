@@ -93,7 +93,7 @@ function createPaperEngine() {
           const riskCash = Math.max(0, currentEquity) * RISK_PER_TRADE;
           const stopDistance = market.price * STOP_PCT;
           const riskSizedQty = riskCash / stopDistance;
-          const notionalCapQty = Math.max(0, currentEquity) * MAX_NOTIONAL / market.price;
+          const notionalCapQty = Math.max(0, currentEquity) * MAX_NOTIONAL / (market.price * (1 + MAX_NOTIONAL * FEE_RATE));
           const quantity = Math.min(riskSizedQty, notionalCapQty);
           if (!Number.isFinite(quantity) || quantity <= 0) continue;
           const entryFee = market.price * quantity * FEE_RATE;
