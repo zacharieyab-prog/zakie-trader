@@ -4,6 +4,8 @@ const fs=require("fs");
 const multer=require("multer");
 const crypto=require("crypto");
 const {runAgents}=require("./agents");
+const {createPaperEngine}=require("./paper-engine");
+const paperEngine=createPaperEngine();
 const app=express(),PORT=process.env.PORT||3000;
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024},fileFilter:(req,file,cb)=>cb(null,["image/png","image/jpeg","image/webp"].includes(file.mimetype))});
 app.use(express.json({limit:"64kb"}));
@@ -32,6 +34,10 @@ function normaliseEvent(body){
  if(outcome&&!["WIN","LOSS","OPEN","UNRESOLVED"].includes(outcome))throw new Error("outcome must be WIN, LOSS, OPEN or UNRESOLVED");
  return {id:crypto.randomUUID(),platform:clean(body.platform||"External feed",40),trader:clean(body.trader||body.trader_name,80),asset:clean(body.asset||body.symbol,40).toUpperCase(),direction,entry:body.entry==null?null:Number(body.entry),opened_at:opened.toISOString(),outcome:outcome||"OPEN",received_at:new Date().toISOString()};
 }
+app.get("/api/paper/state",(req,res)=>res.json(paperEngine.snapshot()));
+app.post("/api/paper/start",(req,res)=>res.json(paperEngine.start()));
+app.post("/api/paper/stop",(req,res)=>res.json(paperEngine.stop()));
+
 app.get("/api/health",(req,res)=>res.json({ok:true,aiConfigured:Boolean(process.env.OPENAI_API_KEY),executionEnabled:false,mode:"demo",traderFeedConfigured:feedConfigured(),traderEvents:tradeEvents.length}));
 app.get("/api/traders",(req,res)=>{
  const groups=new Map();
@@ -78,7 +84,7 @@ app.get("/api/research/status",(req,res)=>{
  const files=fs.existsSync(dataDir)?fs.readdirSync(dataDir).filter(f=>f.endsWith("-5m-90d.json")):[];
  res.json({config,downloaded_datasets:files,manifest,summary,providers:{binance:"public spot historical data",twelve_data:process.env.TWELVEDATA_API_KEY?"API key configured":"API key required"},execution:{mode:"historical_and_demo_only",live_trading_enabled:false,order_placement_enabled:false}});
 });
-app.get("/api/scan",async(req,res)=>{try{if(scanCache.data&&Date.now()-scanCache.at<45000)return res.json({...scanCache.data,cached:true});const jobs=[...cryptoSymbols.map(s=>scanCrypto(s).catch(e=>({symbol:s.replace("USDT","/USDT"),market:"Crypto",signal:"UNAVAILABLE",reason:e.message}))),...macroSymbols.map(s=>scanMacro(s).catch(e=>({symbol:s,market:s==="XAU/USD"?"Gold":["SPX","NDX","DJI","FTSE"].includes(s)?"Index":"Forex",signal:"UNAVAILABLE",reason:e.message})))];const rawResults=await Promise.all(jobs);const results=rawResults.map(m=>({...m,team:runAgents(m)}));const payload={scanned_at:new Date().toISOString(),refresh_seconds:60,execution_enabled:false,team_agents:["Trend Scout","Momentum Scout","Risk Guardian","Signal Auditor"],signals:results,summary:{scanned:results.length,actionable:results.filter(x=>["BUY","SELL"].includes(x.team.final_signal)).length,waiting:results.filter(x=>x.team.final_signal==="WAIT").length,unavailable:results.filter(x=>x.signal==="UNAVAILABLE").length}};scanCache.at=Date.now();scanCache.data=payload;res.json(payload);}catch(e){res.status(502).json({error:"Market scan failed: "+e.message,execution_enabled:false});}});
+app.get("/api/scan",async(req,res)=>{try{if(scanCache.data&&Date.now()-scanCache.at<45000)return res.json({...scanCache.data,paper_trading:paperEngine.process(scanCache.data.signals),cached:true});const jobs=[...cryptoSymbols.map(s=>scanCrypto(s).catch(e=>({symbol:s.replace("USDT","/USDT"),market:"Crypto",signal:"UNAVAILABLE",reason:e.message}))),...macroSymbols.map(s=>scanMacro(s).catch(e=>({symbol:s,market:s==="XAU/USD"?"Gold":["SPX","NDX","DJI","FTSE"].includes(s)?"Index":"Forex",signal:"UNAVAILABLE",reason:e.message})))];const rawResults=await Promise.all(jobs);const results=rawResults.map(m=>({...m,team:runAgents(m)}));const paperTrading=paperEngine.process(results);const payload={scanned_at:new Date().toISOString(),refresh_seconds:60,execution_enabled:false,paper_trading:paperTrading,team_agents:["Trend Scout","Momentum Scout","Risk Guardian","Signal Auditor"],signals:results,summary:{scanned:results.length,actionable:results.filter(x=>["BUY","SELL"].includes(x.team.final_signal)).length,waiting:results.filter(x=>x.team.final_signal==="WAIT").length,unavailable:results.filter(x=>x.signal==="UNAVAILABLE").length}};scanCache.at=Date.now();scanCache.data=payload;res.json(payload);}catch(e){res.status(502).json({error:"Market scan failed: "+e.message,execution_enabled:false});}});
 
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"index.html")));
 app.listen(PORT,()=>console.log("Zakie Trader listening on "+PORT));
