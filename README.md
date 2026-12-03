@@ -1,6 +1,6 @@
 # Zakie Trader — Multi-Asset AI Signals & Smart Money Watch
 
-Zakie Trader is a demo-mode, signals-only chart assistant with a cross-platform trader-event monitor. It does not connect to brokers, copy trades or place orders.
+Zakie Trader is a demo-mode chart assistant with a multi-market scanner, cross-platform trader-event monitor and simulated paper-trading engine. It does not connect to brokers, copy trades or place real orders.
 
 ## Features
 - Upload PNG/JPG/WEBP chart screenshots (max 8 MB).
@@ -10,7 +10,9 @@ Zakie Trader is a demo-mode, signals-only chart assistant with a cross-platform 
 - Smart Money Watch dashboard aggregates external trader trade events and calculates observed win rates.
 - Secure bearer-token-protected webhook: POST /api/trader-events.
 - Trader ranking eligibility requires at least 20 settled trades; ranking is descriptive, not a promise of future performance.
-- Execution is disabled in all modes.
+- Real execution is disabled in all modes. An optional automatic paper simulator can open virtual positions from scanner signals without a broker account or API key.
+- Paper simulator defaults: $10,000 virtual balance, 0.5% risk budget, 1% stop-loss, 2% take-profit, 25% notional cap, three open positions maximum, and 2% daily realised-loss lockout.
+- Paper positions and balance are currently held in server memory and reset on service restart; persistent storage is not yet implemented.
 
 ## Important data-source limitation
 There is no universal public API that exposes every trader's live trades across every platform. The monitor does not scrape private accounts, bypass platform controls or ask for broker passwords/session cookies. Each platform needs a supported public API, user-authorized export, or a trusted integration that can send events to the webhook. Until connected, the dashboard will correctly show that no feed is connected. Events are held in server memory and reset when the service restarts; this is a prototype, not durable storage.
